@@ -2,13 +2,19 @@
 
 CampusConnect is a student-first campus marketplace that helps students find trusted, affordable peer services and academic essentials like textbooks and calculators in one organized platform.
 
+_Pilot focus: currently designed and tested with Colby College students as a campus marketplace._
+
+## Live Demo
+
+[View CampusConnect Live](https://campusconnectme.vercel.app)
+
 ## Problem
 
-Students often rely on group chats, word of mouth, DMs, and scattered marketplaces to find tutoring, design help, photography, moving help, tech support, laundry help, textbooks, and calculators. That fragmentation hurts **trust**, **affordability**, **organization**, and **clear communication** between buyers and sellers.
+Students often rely on group chats, word of mouth, DMs, and scattered marketplaces to find tutoring, design help, photography, moving help, tech support, laundry help, textbooks, and calculators. That fragmentation hurts **trust**, **affordability**, **organization**, and **clear communication** between buyers and sellers. Many first-year students also find it hard to reach upperclass peers for academic help or to coordinate outside class—CampusConnect is meant to make those matches easier on one trusted surface.
 
 ## Solution
 
-CampusConnect brings **peer services** and **academic essentials** into one structured web app: browsable listings, provider profiles, booking and essentials request flows, thread messaging, in-app notifications (with light feedback like chime/invalidate patterns), and ratings after completed work—backed by **Supabase** with **Row Level Security** so data access stays scoped to the right users.
+CampusConnect brings **peer services** and **academic essentials** into one structured web app: browsable listings, provider profiles, booking and essentials request flows, thread messaging, in-app notifications with sound alerts, unread counts, real-time inbox updates, and ratings after completed work—backed by **Supabase** with **Row Level Security** so data access stays scoped to the right users.
 
 ## Key features
 
@@ -141,7 +147,7 @@ Deploy the Next.js app on **Vercel** (or similar). Add the same Supabase variabl
 - **Image uploads** for essentials listings  
 - **Tighter mobile** dashboard layouts  
 - **Payments** (optional, peer-settled or platform-assisted)  
-- **Campus / school verification** to strengthen trust  
+- **Campus / other schools verification** to strengthen trust  
 
 ## Author
 
