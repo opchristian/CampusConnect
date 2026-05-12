@@ -142,7 +142,7 @@ Deploy the Next.js app on **Vercel** (or similar). Add the same Supabase variabl
 
 ## Future improvements
 
-- **Real-time** messaging and presence refinements  
+- **Real-time messages and presence refinements
 - **Richer search & filters** (full-text, saved searches)  
 - **Image uploads** for essentials listings  
 - **Tighter mobile** dashboard layouts  
