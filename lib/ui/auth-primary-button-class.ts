@@ -1,0 +1,2 @@
+export const authPrimaryButtonClass =
+  "inline-flex h-11 min-h-[2.75rem] w-full items-center justify-center rounded-full bg-indigo-600 px-6 text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-50 dark:ring-offset-zinc-900";

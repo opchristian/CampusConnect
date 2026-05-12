@@ -1,0 +1,222 @@
+-- CampusConnect: in-app notifications + booking thread messages.
+-- Apply in Supabase SQL Editor or a migration. Adjust names if your schema differs.
+--
+-- notifications: one row per inbox item for a recipient (student or provider).
+-- booking_messages: follow-up chat tied to booking_requests (initial request text stays on booking_requests.message).
+--
+-- Security model:
+-- - notifications: SELECT/UPDATE only where recipient_profile_id = auth.uid();
+--   INSERT only when auth.uid() = actor_profile_id and the pair matches booking_requests participants.
+-- - booking_messages: SELECT/INSERT only when auth.uid() is requester or provider on the booking.
+-- - Trigger-backed inserts into notifications (reviews, new chat messages) use SECURITY DEFINER
+--   so RLS on notifications does not block system-generated rows.
+
+-- create table if not exists public.notifications (
+--   id uuid primary key default gen_random_uuid(),
+--   recipient_profile_id uuid not null references public.profiles (id) on delete cascade,
+--   actor_profile_id uuid references public.profiles (id) on delete set null,
+--   booking_request_id uuid not null references public.booking_requests (id) on delete cascade,
+--   type text not null,
+--   title text not null,
+--   body text not null,
+--   is_read boolean not null default false,
+--   created_at timestamptz not null default now()
+-- );
+--
+-- create index if not exists notifications_recipient_created_at_idx
+--   on public.notifications (recipient_profile_id, created_at desc);
+--
+-- create index if not exists notifications_recipient_unread_idx
+--   on public.notifications (recipient_profile_id)
+--   where is_read = false;
+--
+-- alter table public.notifications enable row level security;
+--
+-- drop policy if exists "notifications_select_own" on public.notifications;
+-- create policy "notifications_select_own"
+--   on public.notifications
+--   for select
+--   to authenticated
+--   using (recipient_profile_id = auth.uid());
+--
+-- drop policy if exists "notifications_update_own" on public.notifications;
+-- create policy "notifications_update_own"
+--   on public.notifications
+--   for update
+--   to authenticated
+--   using (recipient_profile_id = auth.uid())
+--   with check (recipient_profile_id = auth.uid());
+--
+-- drop policy if exists "notifications_insert_as_booking_actor" on public.notifications;
+-- create policy "notifications_insert_as_booking_actor"
+--   on public.notifications
+--   for insert
+--   to authenticated
+--   with check (
+--     auth.uid() = actor_profile_id
+--     and booking_request_id is not null
+--     and exists (
+--       select 1
+--       from public.booking_requests br
+--       where br.id = booking_request_id
+--         and (
+--           (
+--             br.requester_profile_id = actor_profile_id
+--             and br.provider_profile_id = recipient_profile_id
+--           )
+--           or (
+--             br.provider_profile_id = actor_profile_id
+--             and br.requester_profile_id = recipient_profile_id
+--           )
+--         )
+--     )
+--   );
+--
+-- App note: server actions insert as the *sender* (actor). Do not chain `.select()` on that
+-- insert if SELECT RLS is "recipient only" — use `notifications_insert_rls.sql` (runnable copy).
+
+-- create table if not exists public.booking_messages (
+--   id uuid primary key default gen_random_uuid(),
+--   booking_request_id uuid not null references public.booking_requests (id) on delete cascade,
+--   sender_profile_id uuid not null references public.profiles (id) on delete cascade,
+--   sender_name text not null,
+--   message text not null,
+--   created_at timestamptz not null default now()
+-- );
+--
+-- create index if not exists booking_messages_booking_created_idx
+--   on public.booking_messages (booking_request_id, created_at asc);
+--
+-- alter table public.booking_messages enable row level security;
+--
+-- drop policy if exists "booking_messages_select_participant" on public.booking_messages;
+-- create policy "booking_messages_select_participant"
+--   on public.booking_messages
+--   for select
+--   to authenticated
+--   using (
+--     exists (
+--       select 1
+--       from public.booking_requests br
+--       where br.id = booking_request_id
+--         and (
+--           br.requester_profile_id = auth.uid()
+--           or br.provider_profile_id = auth.uid()
+--         )
+--     )
+--   );
+--
+-- drop policy if exists "booking_messages_insert_as_sender_participant" on public.booking_messages;
+-- create policy "booking_messages_insert_as_sender_participant"
+--   on public.booking_messages
+--   for insert
+--   to authenticated
+--   with check (
+--     sender_profile_id = auth.uid()
+--     and exists (
+--       select 1
+--       from public.booking_requests br
+--       where br.id = booking_request_id
+--         and (
+--           br.requester_profile_id = auth.uid()
+--           or br.provider_profile_id = auth.uid()
+--         )
+--     )
+--   );
+
+-- Notify provider when a student submits a written review (client insert into reviews).
+-- create or replace function public.trg_notify_provider_on_review()
+-- returns trigger
+-- language plpgsql
+-- security definer
+-- set search_path = public
+-- as $$
+-- declare
+--   snippet text;
+-- begin
+--   snippet :=
+--     case
+--       when new.comment is not null and length(trim(new.comment)) > 0 then left(trim(new.comment), 160)
+--       else 'A student left a ' || new.rating::text || '-star review.'
+--     end;
+--   insert into public.notifications (
+--     recipient_profile_id,
+--     actor_profile_id,
+--     booking_request_id,
+--     type,
+--     title,
+--     body
+--   ) values (
+--     new.provider_profile_id,
+--     new.reviewer_profile_id,
+--     new.booking_request_id,
+--     'review_received',
+--     'New review',
+--     snippet
+--   );
+--   return new;
+-- end;
+-- $$;
+--
+-- drop trigger if exists reviews_notify_provider on public.reviews;
+-- create trigger reviews_notify_provider
+--   after insert on public.reviews
+--   for each row
+--   execute procedure public.trg_notify_provider_on_review();
+
+-- Notify the other booking party when a follow-up chat message is posted.
+-- NOTE: CampusConnect also inserts `new_booking_message` from the Next.js server action after
+-- `booking_messages` insert. Omit this trigger (or drop it) if you use the app path only — otherwise
+-- recipients may get duplicate notifications.
+-- create or replace function public.trg_notify_on_booking_message()
+-- returns trigger
+-- language plpgsql
+-- security definer
+-- set search_path = public
+-- as $$
+-- declare
+--   recipient uuid;
+--   preview text;
+-- begin
+--   select
+--     case
+--       when br.requester_profile_id = new.sender_profile_id then br.provider_profile_id
+--       else br.requester_profile_id
+--     end
+--   into recipient
+--   from public.booking_requests br
+--   where br.id = new.booking_request_id;
+--
+--   if recipient is null then
+--     return new;
+--   end if;
+--
+--   preview := left(trim(new.message), 180);
+--   if length(preview) = 0 then
+--     preview := 'New message in your booking';
+--   end if;
+--
+--   insert into public.notifications (
+--     recipient_profile_id,
+--     actor_profile_id,
+--     booking_request_id,
+--     type,
+--     title,
+--     body
+--   ) values (
+--     recipient,
+--     new.sender_profile_id,
+--     new.booking_request_id,
+--     'booking_message',
+--     'New message',
+--     preview
+--   );
+--   return new;
+-- end;
+-- $$;
+--
+-- drop trigger if exists booking_messages_notify_recipient on public.booking_messages;
+-- create trigger booking_messages_notify_recipient
+--   after insert on public.booking_messages
+--   for each row
+--   execute procedure public.trg_notify_on_booking_message();

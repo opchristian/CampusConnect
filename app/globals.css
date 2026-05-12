@@ -1,8 +1,14 @@
 @import "tailwindcss";
 
+/**
+ * Tailwind defaults `dark:*` to `prefers-color-scheme`. Override so only `<html class="dark">`
+ * drives the CampusConnect palette — avoids system light OS flipping pages to zinc-50 shells.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0a0a0a;
+  --foreground: #ededed;
 }
 
 @theme inline {
@@ -12,15 +18,62 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html.dark {
+  color-scheme: dark;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Notification bell: gentle shake + soft glow while there is unread mail (see NotificationsMenu). */
+@keyframes cc-bell-shake {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  12% {
+    transform: rotate(-11deg);
+  }
+  24% {
+    transform: rotate(9deg);
+  }
+  36% {
+    transform: rotate(-7deg);
+  }
+  48% {
+    transform: rotate(5deg);
+  }
+  60% {
+    transform: rotate(-2deg);
+  }
+  72% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes cc-bell-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 transparent);
+    opacity: 1;
+  }
+  50% {
+    filter: drop-shadow(0 0 8px rgba(129, 140, 248, 0.4));
+    opacity: 0.92;
+  }
+}
+
+.cc-bell-unread-attention {
+  animation:
+    cc-bell-shake 2.75s ease-in-out infinite,
+    cc-bell-glow 2.25s ease-in-out infinite;
+  transform-origin: 50% 0%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-bell-unread-attention {
+    animation: none;
+  }
 }

@@ -1,0 +1,3 @@
+-- Superseded by `supabase/policies/essentials.sql` (table `public.essentials`).
+-- If your project still has `public.essentials_listings`, migrate data using the header
+-- comment in essentials.sql, then drop the legacy table.
