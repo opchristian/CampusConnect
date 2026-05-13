@@ -1,158 +1,184 @@
 # CampusConnect
 
-CampusConnect is a student-first campus marketplace that helps students find trusted, affordable peer services and academic essentials like textbooks and calculators in one organized platform.
+Student-first campus marketplace: find peer services and academic essentials (textbooks, calculators, and similar items) in one place—with profiles, listings, requests, and messaging backed by Supabase.
 
-_Pilot focus: currently designed and tested with Colby College students as a campus marketplace._
+*Pilot: built and tested with Colby College students.*
 
-## Live Demo
+**Live demo:** [campusconnectme.vercel.app](https://campusconnectme.vercel.app)
 
-[View CampusConnect Live](https://campusconnectme.vercel.app)
+---
 
 ## Problem
 
-Students often rely on group chats, word of mouth, DMs, and scattered marketplaces to find tutoring, design help, photography, moving help, tech support, laundry help, textbooks, and calculators. That fragmentation hurts **trust**, **affordability**, **organization**, and **clear communication** between buyers and sellers. Many first-year students also find it hard to reach upperclass peers for academic help or to coordinate outside class—CampusConnect is meant to make those matches easier on one trusted surface.
+On campus, help and deals usually live in **group chats, DMs, word of mouth, and ad-hoc posts**. That makes it harder to **vet who you’re meeting**, **compare options and prices**, **track requests**, and **keep communication in one thread**.
 
 ## Solution
 
-CampusConnect brings **peer services** and **academic essentials** into one structured web app: browsable listings, provider profiles, booking and essentials request flows, thread messaging, in-app notifications with sound alerts, unread counts, real-time inbox updates, and ratings after completed work—backed by **Supabase** with **Row Level Security** so data access stays scoped to the right users.
+CampusConnect puts **peer services** and **essentials** behind the same app: browse listings and provider profiles, post a service or item, send requests, and follow up through **dashboards**, **booking threads** (for services), and **notifications**—instead of chasing ten different chats.
 
-## Key features
+## What makes it different
 
-- **Student service marketplace** — browse peer services by category; open listing detail and provider profiles  
-- **Provider trust** — profiles surface identity and history to support informed decisions  
-- **Service request flow** — students submit requests; providers accept or decline  
-- **Messaging** — booking-scoped conversation between requester and provider  
-- **Notifications** — header bell, unread counts, and targeted inbox invalidation  
-- **Ratings & reviews** — after a service is completed, students can leave structured feedback  
-- **Academic essentials** — textbooks, calculators, and other items in a dedicated browse experience  
-- **Listing modes** — items support **free**, **for sale**, and **rental-style (per-day)** presentation  
-- **Essentials requests** — buyers request items; sellers respond in an **essentials inbox**  
-- **Inventory control** — sellers can mark essentials unavailable / sold  
-- **Security model** — PostgreSQL policies via **Supabase RLS** limit who can read or write each row  
+- Built for **students and campus workflows**, not generic gig listings.  
+- **Services + essentials** in one product, with separate data models so each stays clear.  
+- **Requester and provider / buyer and seller** paths both get first-class screens (browse, inbox, accept/decline, completion).  
+- **Structured listings and statuses** instead of “who replied in which group?”  
 
-## How users use the app
+## Features (what’s in the repo)
 
-**Services**
+- Browse peer services; service detail pages; provider profiles  
+- List a service; list essentials (`/essentials/new`)  
+- Service **booking requests** and **essentials requests**  
+- **Booking messages** on service bookings (thread per `booking_requests` row)  
+- **Notifications** (header bell with **CSS shake/glow** for unreads and optional **chime** — see `components/notifications-menu.tsx`, `lib/notifications/play-soft-notification-chime.ts`)  
+- **Reviews** for completed service flows (writes to `reviews`)  
+- **Supabase Auth**, PostgreSQL data, **RLS** (policy examples in `supabase/policies/`)  
+- **Next.js App Router**, **TypeScript**, **Tailwind CSS**  
 
-1. Student browses services → opens a provider profile for context  
-2. Submits a **service request**  
-3. Provider **accepts** or **declines**  
-4. Both parties **message** in the booking thread  
-5. Work is marked **completed** → requester can leave a **rating/review**  
+## System design
 
-**Essentials**
+Users hit a **Next.js** UI. Auth and data go through **Supabase** (Auth + Postgres). The app uses the Supabase client from server components, server actions, and client islands; **RLS** on the database is meant to enforce who can read and write what—not the frontend alone.
 
-1. Student browses textbooks/calculators (and related items)  
-2. **Requests** an item; seller **accepts** or **declines**  
-3. Students coordinate **campus pickup** outside the payment rail (peer-to-peer)  
-4. Seller marks the request **completed** and can mark the listing **unavailable / sold**  
+```mermaid
+flowchart TD
+    A[Student User] --> B[Next.js Frontend]
+    B --> C[Authentication Flow]
+    B --> D[Browse Services]
+    B --> E[Browse Essentials]
+    B --> F[List Service or Essential]
+    B --> G[Request or Booking Flow]
 
-## Tech stack
+    C --> H[Supabase Auth]
+    D --> I[Service Listings Table]
+    E --> J[Essentials Table]
+    F --> I
+    F --> J
+    G --> K[Requests / Bookings Table]
+    G --> L[Messages / Request Thread]
 
-| Layer | Technology |
-|--------|------------|
-| Framework | **Next.js** (App Router) |
-| UI | **React**, **TypeScript**, **Tailwind CSS** |
-| Backend & DB | **Supabase** (**PostgreSQL**, **Auth**, **RLS**) |
-| Hosting | **Vercel** (typical) + Supabase project env vars |
+    I --> M[Supabase PostgreSQL Database]
+    J --> M
+    K --> M
+    L --> M
+    H --> M
 
-## App structure
+    M --> B
+    B --> N[Notifications UI]
+    N --> A
+```
 
-| Area | Role |
-|------|------|
-| `app/` | Routes, layouts, server actions, API routes (e.g. health checks) |
-| `components/` | Reusable UI: header, notifications, booking cards, essentials cards, forms |
-| `lib/` | Data fetching, Supabase helpers, browse/essentials/booking types and parsers |
-| `middleware.ts` | Session edge behavior (Supabase SSR / auth refresh path) |
-| `supabase/policies/` | Example SQL for RLS and table policies (run in Supabase as needed) |
+**How it maps to the codebase**
 
-Notable surfaces: **service** browse and detail under `app/browse/`, **essentials** under `app/essentials/`, **dashboards** (`my-requests`, `my-services`), **account** and **provider** public pages, **notifications** components wired to Supabase-backed inbox patterns.
+- **Next.js** serves pages and runs server actions; interactive pieces use client components where needed.  
+- **Auth**: Supabase session (see `middleware.ts`, `lib/supabase/server.ts`, `lib/supabase/client.ts`).  
+- Listings: **`service_listings`** (services) and **`essentials`** (items).  
+- Requests: **`booking_requests`** (services) and **`essentials_requests`** (items). Optional buyer note on essentials lives on the **`essentials_requests`** row; there is no separate essentials message table in this repo.  
+- Service chat: **`booking_messages`** tied to **`booking_requests`**.  
+- **`notifications`** backs bell/inbox fetches and inserts from booking and essentials flows.  
+- **`reviews`** stores post-completion service feedback.  
 
-## Main routes
+## Database design
 
-| Route | Purpose |
-|-------|---------|
-| `/` | Homepage |
-| `/browse` | Browse services |
-| `/essentials` | Browse academic essentials |
-| `/essentials/new` | List an essential item |
-| `/essentials/requests` | Essentials inbox |
-| `/list-service` | List a peer service |
-| `/my-requests` | Service requests you’ve sent |
-| `/my-services` | Provider dashboard |
-| `/account` | Account / profile |
-
-Additional flows in the app include **sign-in / sign-up**, **service listing detail** (`/browse/[listingId]`), **public provider profiles** (`/provider/[providerId]`), and **choose listing** (`/choose-listing`) when posting.
-
-## Database tables (Supabase)
+Names below match **`.from(...)` usage** in `app/` and `lib/`. Your Supabase project must define these tables and matching **RLS** (start from `supabase/policies/`).
 
 | Table | Purpose |
 |-------|---------|
-| `profiles` | Student/provider identity and display fields keyed to auth users |
-| `service_listings` | Peer-offered services (title, category, pricing, active flag, owner) |
-| `booking_requests` | Service booking pipeline (status, requester, provider, listing linkage) |
-| `booking_messages` | Thread messages tied to a booking request |
-| `reviews` | Post-completion ratings/reviews for services |
-| `notifications` | In-app notifications (e.g. booking and essentials events) |
-| `essentials` | Item listings (type, pricing mode, availability, seller) |
-| `essentials_requests` | Buyer requests on essentials (status, buyer, seller, item) |
+| `profiles` | Profile row per user (e.g. display name), keyed to auth identity. |
+| `service_listings` | Service posts (metadata, pricing, owner, visibility). |
+| `essentials` | Item listings (textbooks, calculators, etc.: type, listing mode, price, seller, availability). |
+| `booking_requests` | Service bookings (requester, provider, listing, status). |
+| `essentials_requests` | Item requests from buyer to seller (status; optional `message` field on the row). |
+| `booking_messages` | Chat lines for a service booking thread. |
+| `notifications` | Rows powering the notification bell / inbox patterns. |
+| `reviews` | Ratings/reviews after completed service bookings. |
 
-Exact column names and constraints should match your live Supabase schema; the repo includes **policy examples** under `supabase/policies/` to align RLS with these tables.
+For column-level truth, use your Supabase Table Editor or migrations—this file is a map of **table names and roles**, not full DDL.
+
+## User flows
+
+**Services**
+
+1. Browse → open provider/listing detail → submit a booking request.  
+2. Provider accepts or declines.  
+3. Both sides use the **booking message** thread.  
+4. Completion flow in the UI, then requester can leave a **review** (inserts into `reviews`).  
+
+**Essentials**
+
+1. Browse items → request an item (seller accepts or declines).  
+2. Pickup and payment stay **between students** (app doesn’t process payments).  
+3. Seller can mark the request completed and **mark the listing unavailable** when appropriate.  
+
+## Tech stack
+
+| Layer | Stack |
+|--------|--------|
+| App | Next.js (App Router), React, TypeScript |
+| Styling | Tailwind CSS |
+| Data / auth | Supabase (PostgreSQL, Auth, RLS) |
+| Hosting | Vercel + env vars in the dashboard (see below) |
+
+## Repo layout
+
+| Path | Notes |
+|------|--------|
+| `app/` | Routes, layouts, server actions |
+| `components/` | Header, notifications, booking UI, essentials UI, forms |
+| `lib/` | Fetch helpers, types, Supabase usage |
+| `middleware.ts` | Auth/session edge behavior |
+| `supabase/policies/` | **Example** SQL for RLS—apply in your own project |
+
+**Useful routes:** `/`, `/browse`, `/browse/[listingId]`, `/essentials`, `/essentials/new`, `/essentials/requests`, `/list-service`, `/my-requests`, `/my-services`, `/account`, `/sign-in`, `/sign-up`, `/choose-listing`, `/provider/[providerId]`.
 
 ## Security (RLS)
 
-Supabase **Row Level Security** is the primary enforcement layer:
+Intent in the example policies: users manage **their** listings; providers see **their** booking requests; sellers see **their** essentials requests; browsing respects **active / available** flags. **Ship policies in Supabase** that match your schema; the anon key in the browser is not a security boundary by itself.
 
-- Users **create and edit their own** service and essentials listings where policies allow  
-- **Providers** act only on **their** incoming service requests  
-- **Sellers** act only on **their** essentials-related requests  
-- **Authenticated** users create outbound requests according to policy rules  
-- **Public browsing** is limited to listings intended to be visible (e.g. active / available where applicable)  
+## How to run locally
 
-Always review and deploy policies in the Supabase dashboard for your environment; don’t rely on the client alone.
+1. Clone the repo.  
+2. `npm install`  
+3. Copy **`.env.example`** → **`.env.local`**. Set only **public** variables (never commit secrets or service-role keys):  
+   - `NEXT_PUBLIC_SUPABASE_URL`  
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`  
+4. In Supabase: enable your auth provider(s); under Auth → URL configuration, allow `http://localhost:3000` (and production URLs when deployed).  
+5. Create tables and apply **RLS** consistent with `supabase/policies/` and how the code queries data.  
+6. `npm run dev` → [http://localhost:3000](http://localhost:3000)  
 
-## Local setup
+## Try it with two accounts
 
-1. **Clone** the repository  
-2. **Install dependencies:** `npm install`  
-3. **Environment:** copy `.env.example` to `.env.local` and set:  
-	- `NEXT_PUBLIC_SUPABASE_URL`  
-	- `NEXT_PUBLIC_SUPABASE_ANON_KEY`  
-4. In Supabase: enable **Email** (or your providers), and set **Site URL** + **Redirect URLs** for `http://localhost:3000` (and production when deployed)  
-5. **Run the app:** `npm run dev` → open [http://localhost:3000](http://localhost:3000)  
-
-## Try it with two students
-
-To see **both sides** of the marketplace (buyer and seller / requester and provider), use **two separate accounts**. Easiest setup: two browsers (e.g. Chrome + Firefox) or one normal window plus one **incognito/private** window so sessions don’t overwrite each other.
-
-1. **Run the app** — from the project root, `npm run dev`, and confirm Supabase variables in `.env.local` (see **Local setup**).  
-2. **Student A** — sign up or sign in at `/sign-up` or `/sign-in`.  
-3. **Student B** — in the other browser (or incognito), sign up with a **different email** and sign in.  
-4. **Post something (Student A)** — e.g. **List a service** (`/list-service`) or **List an item** (`/essentials/new`). Keep the listing **available / active** so B can see it.  
-5. **Discover and request (Student B)** — browse **`/browse`** or **`/essentials`**, open a listing, and submit a **request**. Check the **notification bell** for new activity.  
-6. **Respond (Student A)** — open **`/my-services`** (service bookings) or **`/essentials/requests`** (essentials inbox). **Accept** or **decline** the request.  
-7. **Collaborate** — on services, use **booking thread messaging** to coordinate; on essentials, coordinate pickup as you would on campus after the request is accepted.  
-8. **Close the loop** — move the flow to **completed** where the UI allows (services: completion flow and optional **rating/review**; essentials: seller completes the request and can **mark the item unavailable** when it’s gone).  
-
-Your Supabase project needs the expected **tables and RLS policies** (see `supabase/policies/` for examples) so both users can browse what’s public and mutate only their own data.
+Use two browsers or one + **private/incognito** so sessions stay separate. Sign up two users, have one **list** (service or essential), the other **request**, then exercise **My Services** / **Essentials requests**, messages, and notifications. RLS must allow the reads/writes your flows need.
 
 ## Deployment
 
-Deploy the Next.js app on **Vercel** (or similar). Add the same Supabase variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) in the host’s environment, and update Supabase Auth redirect URLs for your production domain.
+Deploy on **Vercel** (or similar). Set the same **`NEXT_PUBLIC_`** variables in the host environment. Point Supabase Auth redirect URLs at your production domain (including the [live demo](https://campusconnectme.vercel.app) if that’s where the app runs).
 
-## Future improvements
+## Challenges
 
-- **Real-time messages and presence refinements
-- **Richer search & filters** (full-text, saved searches)  
-- **Image uploads** for essentials listings  
-- **Tighter mobile** dashboard layouts  
-- **Payments** (optional, peer-settled or platform-assisted)  
-- **Campus / other schools verification** to strengthen trust  
+- Serving **two marketplaces** without burying either side in the nav.  
+- Keeping screens simple while covering **services, essentials, requests, chat, and notifications**.  
+- Splitting **`service_listings` / `essentials`** and **`booking_requests` / `essentials_requests`** so RLS and queries stay understandable.  
+- Making **services vs. essentials** obvious in copy and routes.  
+- **Notifications** that feel useful (bell, refresh/invalidate patterns) without noise.  
+- **Deploying** with `.env` discipline and matching Supabase config.  
+
+## Skills
+
+- Full-stack TypeScript with **Next.js App Router**  
+- Component UI with **Tailwind**  
+- **Supabase** schema and RLS awareness  
+- Marketplace flows: browse → detail → request → dashboard  
+- Auth-bound server actions and SSR-friendly Supabase clients  
+
+## Future work
+
+- Admin / moderation tooling  
+- Deeper campus-specific configuration  
+- Real-time messaging upgrades  
+- Stronger search and filters  
+- Essentials **images** (storage + RLS)  
+- Mobile polish  
+- Optional payments / verification  
 
 ## Author
 
 **Christian Dwamenah Opoku**
-
----
-
-*CampusConnect — built for trusted, organized campus exchange.*
